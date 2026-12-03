@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garaje v14 - Visor 3D</title>
+<style>
+  html,body{margin:0;height:100%;background:#e9edf2;font-family:system-ui,sans-serif;overflow:hidden}
+  #c{display:block;width:100%;height:100%;touch-action:none}
+  #bar{position:fixed;top:10px;left:10px;display:flex;gap:6px;flex-wrap:wrap}
+  button{border:0;border-radius:8px;padding:8px 12px;background:#fff;box-shadow:0 1px 4px #0003;font-size:14px;cursor:pointer}
+  button.on{background:#1f6feb;color:#fff}
+  #hint{position:fixed;bottom:10px;left:50%;transform:translateX(-50%);background:#fffc;border-radius:8px;padding:6px 12px;font-size:13px;color:#333;white-space:nowrap}
+  #msg{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;font-size:18px;color:#333;background:#e9edf2}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="bar">
+  <button id="reset">Vista inicial</button>
+  <button id="top">Planta</button>
+  <button id="wire">Alambre</button>
+  <button id="rot">Rotar solo</button>
+</div>
+<div id="hint">Arrastrar: girar · Rueda/pellizco: zoom · Click derecho/2 dedos: mover</div>
+<div id="msg">Cargando modelo…</div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { ColladaLoader } from 'three/addons/loaders/ColladaLoader.js';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const canvas = document.getElementById('c');
+const msg = document.getElementById('msg');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9edf2);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 5000);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9a9a, 1.1));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4);
+sun.position.set(30, 60, 40);
+scene.add(sun);
+
+let home = {pos:new THREE.Vector3(), target:new THREE.Vector3()}, size = 10, model;
+
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize); resize();
+
+new ColladaLoader().load('garaje.dae', (dae) => {
+  model = dae.scene;
+  model.traverse(o => {
+    if (o.isMesh) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach(m => { m.side = THREE.DoubleSide; m.color.convertSRGBToLinear(); m.emissive && m.emissive.set(0x000000); });
+    }
+  });
+  scene.add(model);
+
+  // Escala del modelo en metros (el loader aplica la unidad del archivo)
+  const box = new THREE.Box3().setFromObject(model);
+  const c = box.getCenter(new THREE.Vector3());
+  const s = box.getSize(new THREE.Vector3());
+  size = Math.max(s.x, s.y, s.z);
+
+  const grid = new THREE.GridHelper(size * 2.5, 25, 0x9aa3ae, 0xc3cad3);
+  grid.position.set(c.x, box.min.y - size * 0.002, c.z);
+  scene.add(grid);
+
+  camera.near = size / 500; camera.far = size * 60;
+  camera.updateProjectionMatrix();
+  home.target.copy(c);
+  home.pos.set(c.x + size * 0.9, c.y + size * 0.7, c.z + size * 1.1);
+  camera.position.copy(home.pos);
+  controls.target.copy(home.target);
+  controls.maxDistance = size * 8;
+  controls.update();
+  msg.remove();
+}, undefined, (e) => { msg.textContent = 'No se pudo cargar el modelo.'; console.error(e); });
+
+const $ = id => document.getElementById(id);
+$('reset').onclick = () => { camera.position.copy(home.pos); controls.target.copy(home.target); controls.update(); };
+$('top').onclick = () => {
+  camera.position.set(home.target.x, home.target.y + size * 2.2, home.target.z + 0.001);
+  controls.target.copy(home.target); controls.update();
+};
+$('wire').onclick = (e) => {
+  const on = e.currentTarget.classList.toggle('on');
+  model && model.traverse(o => { if (o.isMesh) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => m.wireframe = on); });
+};
+$('rot').onclick = (e) => { controls.autoRotate = e.currentTarget.classList.toggle('on'); controls.autoRotateSpeed = 1.5; };
+
+renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+</script>
+</body>
+</html>
