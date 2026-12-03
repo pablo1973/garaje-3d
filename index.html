@@ -63,7 +63,7 @@ new ColladaLoader().load('garaje.dae', (dae) => {
   model.traverse(o => {
     if (o.isMesh) {
       const mats = Array.isArray(o.material) ? o.material : [o.material];
-      mats.forEach(m => { m.side = THREE.DoubleSide; m.color.convertSRGBToLinear(); m.emissive && m.emissive.set(0x000000); });
+      mats.forEach(m => { m.side = THREE.DoubleSide; m.emissive && m.emissive.set(0x000000); });
     }
   });
   scene.add(model);
